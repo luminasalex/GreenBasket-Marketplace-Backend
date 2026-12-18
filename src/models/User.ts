@@ -41,7 +41,7 @@ export const comparePassword = (
 export const generateAuthToken = (user: IUser): string =>
   jwt.sign(
     {
-      _id: user._id.toString(),
+      _id: user._id?.toString(),
       email: user.email,
       role: user.role,
       tokenVersion: user.tokenVersion || 0,

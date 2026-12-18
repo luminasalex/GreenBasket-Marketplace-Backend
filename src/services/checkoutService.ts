@@ -1,7 +1,6 @@
 import Order from "../models/Order";
 import Product from "../models/Product";
-import CartService from "./cartService";
-import userService from "./userService";
+import cartService from "./cartService";
 import inventoryService from "./inventoryService";
 import { z } from "zod";
 import { toObjectId, withTimestamps } from "../utils/mongo";
@@ -42,9 +41,7 @@ class CheckoutService {
     }
 
     // Get user's cart
-    const cartServiceInstance = new (await import("../services/cartService"))
-      .default;
-    const cart = await cartServiceInstance.getCart(userId);
+    const cart = await cartService.getCart(userId);
 
     if (!cart || cart.items.length === 0) {
       throw new Error("Cart is empty");
@@ -55,8 +52,6 @@ class CheckoutService {
     if (!firstProduct) {
       throw new Error("Product not found");
     }
-
-    const storeId = firstProduct.store.toString();
 
     // Validate store matches
     if (data.storeId !== firstProduct.store.toString()) {
@@ -120,7 +115,7 @@ class CheckoutService {
     }
 
     // Clear cart
-    await cartServiceInstance.clearCart(userId);
+    await cartService.clearCart(userId);
 
     // Generate payment URL for SSLCommerz if needed
     let paymentUrl: string | undefined;

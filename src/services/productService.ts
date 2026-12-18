@@ -65,6 +65,9 @@ class ProductService {
     const document = withTimestamps({
       ...productData,
       store: storeId,
+      averageRating: 0,
+      totalReviews: 0,
+      salesCount: 0,
     });
 
     const { insertedId } = await Product.insertOne(document);

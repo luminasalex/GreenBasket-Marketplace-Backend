@@ -39,27 +39,29 @@ class StoreService {
       throw new Error(result.error.message);
     }
 
-    const storeData = result.data as z.infer<typeof storeSchema>;
+    const storeInput = result.data as z.infer<typeof storeSchema>;
 
     // Create store with geolocation
-    const storeData = withTimestamps({
-      name: storeData.name,
-      description: storeData.description,
+    const storeDocument = withTimestamps({
+      name: storeInput.name,
+      description: storeInput.description,
       owner: ownerId,
-      category: storeData.category,
+      category: storeInput.category,
       location: {
         type: "Point",
-        coordinates: [storeData.longitude || 0, storeData.latitude || 0],
+        coordinates: [storeInput.longitude || 0, storeInput.latitude || 0],
       },
-      deliveryFee: storeData.deliveryFee ?? 0,
-      minimumOrder: storeData.minimumOrder ?? 0,
+      deliveryFee: storeInput.deliveryFee ?? 0,
+      minimumOrder: storeInput.minimumOrder ?? 0,
       isActive: true,
       rating: 0,
       totalReviews: 0,
+      isDeliveryAvailable: storeInput.isDeliveryAvailable ?? true,
+      workingHours: storeInput.workingHours ?? "09:00-21:00",
     });
 
-    const { insertedId } = await Store.insertOne(storeData);
-    return { ...storeData, _id: insertedId } as IStore;
+    const { insertedId } = await Store.insertOne(storeDocument);
+    return { ...storeDocument, _id: insertedId } as IStore;
   }
 
   /** Get all stores with pagination and filters */
@@ -143,7 +145,7 @@ class StoreService {
     latitude: number,
     maxDistanceKm: number
   ): Promise<IStore[]> {
-    return Store.aggregate([
+    return Store.aggregate<IStore>([
       {
         $geoNear: {
           near: { type: "Point", coordinates: [longitude, latitude] },

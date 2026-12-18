@@ -1,6 +1,4 @@
 import DeliveryPartner from "../models/DeliveryPartner";
-import User from "../models/User";
-import { z } from "zod";
 import { toObjectId, withTimestamps } from "../utils/mongo";
 
 /** Delivery partner service class */
@@ -20,13 +18,6 @@ class DeliveryPartnerService {
 
     if (partner) {
       // Update existing
-      partner.status = status;
-      if (longitude && latitude) {
-        partner.location = {
-          type: "Point",
-          coordinates: [longitude, latitude],
-        };
-      }
       const result = await DeliveryPartner.findOneAndUpdate(
         { _id: partner._id },
         { $set: { status, ...(longitude !== undefined && latitude !== undefined ? { location: { type: "Point", coordinates: [longitude, latitude] } } : {}), updatedAt: new Date() } },
@@ -38,7 +29,7 @@ class DeliveryPartnerService {
       const partnerData = withTimestamps({
         user: userId,
         status,
-        ...(longitude && latitude && {
+        ...(longitude !== undefined && latitude !== undefined && {
           location: {
             type: "Point",
             coordinates: [longitude, latitude],

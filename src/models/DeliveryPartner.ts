@@ -6,7 +6,7 @@ export interface IDeliveryPartner extends Document {
   user: string;
   status: "available" | "busy" | "offline" | "on-trip";
   currentOrder?: string | null;
-  location: { type: "Point"; coordinates: [number, number] };
+  location?: { type: "Point"; coordinates: [number, number] };
   maxDeliveryDistance: number;
   averageRating: number;
   totalDeliveries: number;
