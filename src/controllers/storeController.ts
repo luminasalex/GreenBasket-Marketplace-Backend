@@ -9,6 +9,8 @@ const createStoreSchema = z.object({
   category: z.enum(["grocery", "fresh-food", "bakery", "dairy", "organic", "other"]),
   latitude: z.number().optional(),
   longitude: z.number().optional(),
+  image: z.string().url("Image must be a valid URL").optional(),
+  coverImage: z.string().url("Cover image must be a valid URL").optional(),
 });
 
 /** Store controller class */
@@ -29,22 +31,34 @@ export class StoreController {
         });
       }
 
+      const ownerId = req.user?._id;
+      if (!ownerId) {
+        return res.status(401).json({
+          success: false,
+          error: { code: "ERR_AUTH_NOT_AUTHENTICATED", message: "User not authenticated" },
+        });
+      }
+
       const {
         name,
         description,
         category,
         latitude,
         longitude,
+        image,
+        coverImage,
       } = result.data;
 
       // Store owner is set from authenticated user
       const store = await storeService.create(
-        req.user._id,
+        ownerId,
         name,
         description,
         category,
         latitude,
-        longitude
+        longitude,
+        image,
+        coverImage
       );
 
       res.status(201).json({
@@ -62,6 +76,8 @@ export class StoreController {
             totalReviews: store.totalReviews,
             isDeliveryAvailable: store.isDeliveryAvailable,
             workingHours: store.workingHours,
+            image: store.image,
+            coverImage: store.coverImage,
           },
         },
       });
@@ -259,9 +275,10 @@ export class StoreController {
   /** NEARBY: GET /api/stores/nearby */
   getNearby = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { longitude, latitude, maxDistance } = req.query;
+      const { longitude, latitude } = req.query;
+      const maxDistanceParam = req.query.maxDistance;
 
-      if (!longitude || !latitude) {
+      if (typeof longitude !== "string" || typeof latitude !== "string") {
         return res.status(400).json({
           success: false,
           error: {
@@ -271,7 +288,7 @@ export class StoreController {
         });
       }
 
-      const maxDistance = maxDistance ? Number(maxDistance) : 5; // default 5km
+      const maxDistance = typeof maxDistanceParam === "string" ? Number(maxDistanceParam) : 5;
 
       const stores = await storeService.findNearby(
         Number(longitude),

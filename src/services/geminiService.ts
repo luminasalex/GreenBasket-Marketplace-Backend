@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 /** Gemini AI service class */
 class GeminiService {
   /** Enhanced product search using Gemini AI */
@@ -75,7 +73,7 @@ class GeminiService {
     preferredDeliveryTime?: string
   ) {
     // Extract items, stores, constraints from natural language
-    const parsed = this.parseOrderText(text);
+    const parsed = this.parseOrderText(text, preferredDeliveryTime);
     
     return {
       parsedIntent: parsed,
@@ -157,8 +155,8 @@ class GeminiService {
   }
 
   /** Parse natural language order text */
-  private parseOrderText(text: string) {
-    const items = [];
+  private parseOrderText(text: string, preferredDeliveryTime?: string) {
+    const items: Array<{ productName: string; quantity: number; store: string }> = [];
     const lowerText = text.toLowerCase();
     
     // Common grocery items and their typical quantities

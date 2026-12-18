@@ -9,4 +9,7 @@ connectDB().then(() => {
     console.log(`🚀 GreenBasket Backend running at http://localhost:${port}`);
     console.log(`📅 Environment: ${process.env.NODE_ENV || "development"}`);
   });
+}).catch((error: unknown) => {
+  console.error("❌ MongoDB connection error:", error);
+  process.exit(1);
 });

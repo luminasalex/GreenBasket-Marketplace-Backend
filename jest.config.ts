@@ -1,6 +1,7 @@
 import { Config } from "jest";
 
 const config: Config = {
+  preset: "ts-jest",
   testEnvironment: "node",
   roots: ["<rootDir>/src"],
   verbose: true,
@@ -9,7 +10,7 @@ const config: Config = {
     "!src/**/*.test.ts",
     "!src/**/*.d.ts",
   ],
-  setupFilesAfterSetup: ["<rootDir>/src/tests/setup.ts"],
+  setupFilesAfterEnv: ["<rootDir>/src/tests/setup.ts"],
 };
 
 export default config;

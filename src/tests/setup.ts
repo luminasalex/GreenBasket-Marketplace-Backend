@@ -1,26 +1,19 @@
-// Database setup for tests
-import mongoose from "mongoose";
-
-// Mock heavy modules to avoid actual DB connection in some cases
-// or configure test database
-
-// We'll use an in-memory approach or configure test URI
-// For now, this file can be used to configure test database connection
+import { closeDB, connectDB, getDB } from "../database";
 
 beforeAll(async () => {
-  // Test database configuration
-  // Uncomment and configure if you have a test MongoDB instance
-  // await mongoose.connect(process.env.MONGODB_URI_TEST || "mongodb://localhost:27017/greenbasket_test");
+  process.env.MONGODB_URI =
+    process.env.MONGODB_URI_TEST ||
+    "mongodb://127.0.0.1:27017/greenbasket_test";
+  await connectDB();
 });
 
 afterAll(async () => {
-  await mongoose.connection.close();
+  await closeDB();
 });
 
 beforeEach(async () => {
-  // Clear all collections before each test
-  const collections = mongoose.connection.collections;
-  for (const key in collections) {
-    await collections[key].deleteMany({});
+  const collections = await getDB().listCollections().toArray();
+  for (const { name } of collections) {
+    await getDB().collection(name).deleteMany({});
   }
 });

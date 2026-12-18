@@ -10,6 +10,7 @@ declare global {
       _id: string;
       email: string;
       role: string;
+      ownsStore?: (storeId: string) => Promise<boolean>;
     }
     interface Request {
       user?: User;
@@ -60,7 +61,7 @@ export const authenticate = async (
     const decoded = jwt.verify(
       token,
       process.env.JWT_SECRET as string
-    ) as { _id: string; email: string; role: string };
+    ) as { _id: string; email: string; role: string; tokenVersion?: number };
 
     // Attach user to request
     const user = await User.findOne(
@@ -196,6 +197,7 @@ export const checkStoreOwnership = (
     // using the Store model
     req.user.ownsStore = async (storeId: string) => {
       // This will be implemented per route since we don't have Store model here
+      void storeId;
       return false;
     };
 

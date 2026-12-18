@@ -10,7 +10,7 @@ export class CouponController {
 
       const result = await couponService.getCouponDetails(code);
 
-      if (!result.valid) {
+      if (!result.valid || !result.coupon) {
         return res.status(400).json({
           success: false,
           error: {

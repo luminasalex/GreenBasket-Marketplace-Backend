@@ -1,6 +1,5 @@
 import { Request, Response, NextFunction } from "express";
 import checkoutService from "../services/checkoutService";
-import authenticate from "../middleware/authenticate";
 
 /** Checkout controller class */
 export class CheckoutController {

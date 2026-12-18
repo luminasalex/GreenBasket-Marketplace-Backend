@@ -2,7 +2,6 @@ import { Router, Request, Response } from "express";
 import User, { comparePassword, generateAuthToken, hashPassword, IUser } from "../models/User";
 import { toObjectId, withTimestamps } from "../utils/mongo";
 import { z } from "zod";
-import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import { sendPasswordResetEmail } from "../utils/email";
 import { authenticate } from "../middleware/authenticate";
@@ -71,7 +70,7 @@ router.post(
       email: email.toLowerCase(),
       password: await hashPassword(password),
       name,
-      role: "customer", // Default role for new registrations
+      role: "customer" as const, // Default role for new registrations
       isEmailVerified: false,
       isActive: true,
       cart: [],

@@ -1,14 +1,7 @@
-import { ErrorRequestHandler, Request, Response, NextFunction } from "express";
-import { StatusCodes } from "http-status-codes";
+import { ErrorRequestHandler, Response } from "express";
 
-interface IErrorResponse {
-  code: string;
-  message: string;
-  details?: unknown[];
-}
-
-const errorHandler: ErrorRequestHandler = (err, req, res: Response, next) => {
-  let statusCode = err.statusCode || StatusCodes.InternalServerError;
+const errorHandler: ErrorRequestHandler = (err, req, res: Response) => {
+  let statusCode = err.statusCode || 500;
   let message = err.message || "Internal Server Error";
   let code: string = err.code || "ERR_INTERNAL";
 

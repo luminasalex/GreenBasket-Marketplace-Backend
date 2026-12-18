@@ -14,7 +14,7 @@ const productSchema = z.object({
   compareAtPrice: z.number().optional(),
   sku: z.string().min(1, "SKU is required"),
   tags: z.array(z.string()).default([]),
-  images: z.array(z.string()).min(1, "At least one image is required"),
+  images: z.array(z.string().url("Each image must be a valid URL")).min(1, "At least one image is required"),
   stock: z.number().min(0, "Stock must be at least 0").default(5),
   lowStockThreshold: z.number().min(0, "Low stock threshold must be at least 0").default(5),
   isActive: z.boolean().default(true),
@@ -152,9 +152,14 @@ class ProductService {
     productId: string,
     data: Partial<IProduct>
   ): Promise<IProduct | null> {
+    const result = productSchema.partial().safeParse(data);
+    if (!result.success) {
+      throw new Error(result.error.message);
+    }
+
     return Product.findOneAndUpdate(
       { _id: toObjectId(productId) },
-      { $set: { ...data, updatedAt: new Date() } },
+      { $set: { ...result.data, updatedAt: new Date() } },
       { returnDocument: "after" }
     );
   }

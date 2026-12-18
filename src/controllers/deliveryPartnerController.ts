@@ -1,6 +1,5 @@
 import { Request, Response, NextFunction } from "express";
 import deliveryPartnerService from "../services/deliveryPartnerService";
-import authenticate from "../middleware/authenticate";
 
 /** Delivery partner controller class */
 export class DeliveryPartnerController {
@@ -118,9 +117,10 @@ export class DeliveryPartnerController {
   /** GET /api/delivery-partners/nearby */
   getNearby = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { longitude, latitude, maxDistance } = req.query;
+      const { longitude, latitude } = req.query;
+      const maxDistanceParam = req.query.maxDistance;
 
-      if (!longitude || !latitude) {
+      if (typeof longitude !== "string" || typeof latitude !== "string") {
         return res.status(400).json({
           success: false,
           error: {
@@ -130,7 +130,7 @@ export class DeliveryPartnerController {
         });
       }
 
-      const maxDistance = maxDistance ? Number(maxDistance) : 5;
+      const maxDistance = typeof maxDistanceParam === "string" ? Number(maxDistanceParam) : 5;
 
       const partners = await deliveryPartnerService.findAvailableNearby(
         Number(longitude),

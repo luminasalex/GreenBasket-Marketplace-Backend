@@ -31,8 +31,8 @@ class DeliveryPartnerService {
         status,
         ...(longitude !== undefined && latitude !== undefined && {
           location: {
-            type: "Point",
-            coordinates: [longitude, latitude],
+            type: "Point" as const,
+            coordinates: [longitude, latitude] as [number, number],
           },
         }),
         isActive: true,

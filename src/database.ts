@@ -1,6 +1,13 @@
 import { MongoClient, Db, Collection, Document } from "mongodb";
 
-const uri = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/greenbasket";
+const uri =
+  process.env.NODE_ENV === "test"
+    ? process.env.MONGODB_URI_TEST || "mongodb://127.0.0.1:27017/greenbasket_test"
+    : process.env.MONGODB_URI;
+if (!uri) {
+  throw new Error("MONGODB_URI is required");
+}
+
 const client = new MongoClient(uri);
 const database: Db = client.db();
 
@@ -25,6 +32,8 @@ export const connectDB = async (): Promise<void> => {
 export const closeDB = async (): Promise<void> => {
   await client.close();
 };
+
+export const getDB = (): Db => database;
 
 export const getCollection = <T extends Document>(
   name: string

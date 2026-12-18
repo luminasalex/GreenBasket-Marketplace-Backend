@@ -1,10 +1,22 @@
 import Order from "../models/Order";
 import Product from "../models/Product";
-import User from "../models/User";
-import Payment from "../models/Payment";
 import Store from "../models/Store";
-import { z } from "zod";
 import { toObjectId } from "../utils/mongo";
+import { ObjectId } from "mongodb";
+
+type RevenueCategory = {
+  category: string;
+  revenue: number;
+  orderCount: number;
+  percentage: number;
+};
+
+type ProductSalesRow = {
+  product: { id: ObjectId; name: string; image?: string };
+  salesCount: number;
+  revenue: number;
+  percentage?: number;
+};
 
 /** Dashboard service class */
 class DashboardService {
@@ -121,7 +133,7 @@ class DashboardService {
     const newCustomersThisPeriod = totalCustomers; // Placeholder
 
     // Revenue by category
-    const revenueByCategory = await Product.aggregate([
+    const revenueByCategory = await Product.aggregate<RevenueCategory>([
       { $match: { store: storeId, isActive: true } },
       {
         $lookup: {
@@ -205,7 +217,7 @@ class DashboardService {
       }));
 
     // Top selling products
-    const productSales = await Product.aggregate([
+    const productSales = await Product.aggregate<ProductSalesRow>([
       { $match: { store: storeId, isActive: true } },
       {
         $lookup: {
@@ -239,7 +251,7 @@ class DashboardService {
           product: {
             id: "$product._id",
             name: "$product.name",
-            image: "$product.images[0]",
+            image: { $arrayElemAt: ["$product.images", 0] },
           },
           salesCount: 1,
           revenue: 1,
@@ -252,6 +264,16 @@ class DashboardService {
         },
       },
     ]).toArray();
+    const topSellingProducts = productSales.map((row) => ({
+      product: {
+        id: row.product.id.toString(),
+        name: row.product.name,
+        image: row.product.image || "",
+      },
+      salesCount: row.salesCount,
+      revenue: row.revenue,
+      percentage: row.percentage || 0,
+    }));
 
     return {
       store: {
@@ -292,7 +314,7 @@ class DashboardService {
       favoriteStore: {
         id: string;
         name: string;
-      };
+      } | null;
       mostPurchasedCategories: Array<{
         category: string;
         orderCount: number;
@@ -325,15 +347,13 @@ class DashboardService {
       return acc;
     }, {} as Record<string, number>);
 
-    const favoriteStoreId = Object.entries(storeCounts).reduce(
-      (a, b) => (a[1] > b[1] ? a : b)
-    );
+    const favoriteStoreId = Object.entries(storeCounts).sort((a, b) => b[1] - a[1])[0];
     const favoriteStore = favoriteStoreId
       ? await Store.findOne({ _id: toObjectId(favoriteStoreId[0]) })
       : null;
 
     // Most purchased categories
-    const categoryCounts = orders.reduce((acc, order) => {
+    const categoryCounts = orders.reduce((acc) => {
       // Would need to get products from each order to get category
       // Simplified: return generic categories
       acc.dairy = (acc.dairy || 0) + 1;
@@ -351,7 +371,7 @@ class DashboardService {
 
     // Order history
     const orderHistory = orders.map((order) => ({
-      orderId: order._id,
+      orderId: order._id.toString(),
       total: order.total,
       status: order.status,
       orderDate: order.createdAt.toISOString().split("T")[0],
@@ -460,7 +480,7 @@ class DashboardService {
     const newUsersThisPeriod = activeUsers;
 
     // Revenue by category (aggregate over all stores)
-    const revenueByCategory = await Product.aggregate([
+    const revenueByCategory = await Product.aggregate<RevenueCategory>([
       { $match: { isActive: true } },
       {
         $lookup: {
@@ -544,7 +564,7 @@ class DashboardService {
       }));
 
     // Top selling products
-    const productSales = await Product.aggregate([
+    const productSales = await Product.aggregate<ProductSalesRow>([
       { $match: { isActive: true } },
       {
         $lookup: {
@@ -578,13 +598,22 @@ class DashboardService {
           product: {
             id: "$product._id",
             name: "$product.name",
-            image: "$product.images[0]",
+            image: { $arrayElemAt: ["$product.images", 0] },
           },
           salesCount: 1,
           revenue: 1,
         },
       },
     ]).toArray();
+    const topSellingProducts = productSales.map((row) => ({
+      product: {
+        id: row.product.id.toString(),
+        name: row.product.name,
+        image: row.product.image || "",
+      },
+      salesCount: row.salesCount,
+      revenue: row.revenue,
+    }));
 
     return {
       totalRevenue,

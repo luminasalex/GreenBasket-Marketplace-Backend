@@ -14,6 +14,8 @@ const storeSchema = z.object({
   minimumOrder: z.number().min(0, "Minimum order cannot be negative").optional(),
   isDeliveryAvailable: z.boolean().optional(),
   workingHours: z.string().optional(),
+  image: z.string().url("Image must be a valid URL").optional(),
+  coverImage: z.string().url("Cover image must be a valid URL").optional(),
 });
 
 /** Store service class */
@@ -25,7 +27,9 @@ class StoreService {
     description: string,
     category: string,
     latitude?: number,
-    longitude?: number
+    longitude?: number,
+    image?: string,
+    coverImage?: string
   ): Promise<IStore> {
     // Validate input
     const result = storeSchema.safeParse({
@@ -34,6 +38,8 @@ class StoreService {
       category,
       latitude,
       longitude,
+      image,
+      coverImage,
     });
     if (!result.success) {
       throw new Error(result.error.message);
@@ -48,8 +54,8 @@ class StoreService {
       owner: ownerId,
       category: storeInput.category,
       location: {
-        type: "Point",
-        coordinates: [storeInput.longitude || 0, storeInput.latitude || 0],
+        type: "Point" as const,
+        coordinates: [storeInput.longitude || 0, storeInput.latitude || 0] as [number, number],
       },
       deliveryFee: storeInput.deliveryFee ?? 0,
       minimumOrder: storeInput.minimumOrder ?? 0,
@@ -58,6 +64,8 @@ class StoreService {
       totalReviews: 0,
       isDeliveryAvailable: storeInput.isDeliveryAvailable ?? true,
       workingHours: storeInput.workingHours ?? "09:00-21:00",
+      image: storeInput.image,
+      coverImage: storeInput.coverImage,
     });
 
     const { insertedId } = await Store.insertOne(storeDocument);
@@ -121,9 +129,17 @@ class StoreService {
     storeId: string,
     data: Partial<IStore>
   ): Promise<IStore | null> {
+    const imageFields = z.object({
+      image: z.string().url("Image must be a valid URL").optional(),
+      coverImage: z.string().url("Cover image must be a valid URL").optional(),
+    }).safeParse(data);
+    if (!imageFields.success) {
+      throw new Error(imageFields.error.message);
+    }
+
     return Store.findOneAndUpdate(
       { _id: toObjectId(storeId) },
-      { $set: { ...data, updatedAt: new Date() } },
+      { $set: { ...data, ...imageFields.data, updatedAt: new Date() } },
       { returnDocument: "after" }
     );
   }

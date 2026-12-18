@@ -117,7 +117,7 @@ class PaymentService {
     // Prevent double processing (idempotency check)
     if (order.paymentStatus !== "pending") {
       return {
-        success: order.paymentStatus === "completed",
+        success: order.paymentStatus === "paid",
         order,
         payment: await Payment.findOne({ order: order._id.toString() }),
         message: "Payment already processed",
@@ -138,7 +138,7 @@ class PaymentService {
         store: order.store,
         amount,
         currency,
-        status: value === "Successful" ? "completed" : value,
+        status: value === "Successful" ? "completed" as const : value === "Failed" ? "failed" as const : "cancelled" as const,
         method: order.paymentMethod,
         transactionId: tran_id,
         gatewayResponse: result.data,

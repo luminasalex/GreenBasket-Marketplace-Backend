@@ -1,6 +1,5 @@
 import { Request, Response, NextFunction } from "express";
 import cartService from "../services/cartService";
-import authenticate from "../middleware/authenticate";
 
 /** Cart controller class */
 export class CartController {

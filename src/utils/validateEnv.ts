@@ -25,11 +25,6 @@ const envSchema = z.object({
   SSLCOMMERZ_API_KEY: z.string().min(1, "SSLCommerz API key required"),
   SSLCOMMERZ_SID_KEY: z.string().min(1, "SSLCommerz SID key required"),
 
-  // Cloudinary
-  CLOUDINARY_CLOUD_NAME: z.string().min(1, "Cloudinary cloud name required"),
-  CLOUDINARY_API_KEY: z.string().min(1, "Cloudinary API key required"),
-  CLOUDINARY_API_SECRET: z.string().min(1, "Cloudinary API secret required"),
-
   // AI/Gemini
   GEMINI_API_KEY: z.string().min(1, "Gemini API key required"),
 

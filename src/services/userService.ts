@@ -27,14 +27,10 @@ class UserService {
     // Validate input
     const result = registerSchema.safeParse({ email, password, name });
     if (!result.success) {
-      const errorDetails = result.error.format();
-      const firstField = Object.keys(errorDetails)[0];
-      const firstMessage = errorDetails[firstField][0];
-      throw new Error(firstMessage);
+      throw new Error(result.error.issues[0]?.message || "Invalid registration data");
     }
 
-    const { email: emailResult, password: passwordResult, name: nameResult } =
-      result.data;
+    const { email: emailResult, name: nameResult } = result.data;
 
     // Check if user already exists
     const existingUser = await User.findOne({ email: emailResult.toLowerCase() });
@@ -47,7 +43,7 @@ class UserService {
       email: emailResult.toLowerCase(),
       password: await hashPassword(password),
       name: nameResult,
-      role: "customer",
+      role: "customer" as const,
       isEmailVerified: false,
       isActive: true,
       cart: [],

@@ -86,8 +86,8 @@ class CheckoutService {
     const orderData = withTimestamps({
       user: userId,
       store: data.storeId,
-      status: "pending",
-      paymentStatus: "pending",
+      status: "pending" as const,
+      paymentStatus: "pending" as const,
       subtotal,
       deliveryFee,
       discountAmount,

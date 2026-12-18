@@ -1,4 +1,4 @@
-import express, { Request, Response, NextFunction } from "express";
+import express, { Request, Response } from "express";
 import helmet from "helmet";
 import cors from "cors";
 import morgan from "morgan";
@@ -16,7 +16,6 @@ import deliveryPartnerRoutes from "./routes/deliveryPartnerRoutes";
 import dashboardRoutes from "./routes/dashboardRoutes";
 import couponRoutes from "./routes/couponRoutes";
 import geminiRoutes from "./routes/geminiRoutes";
-import cloudinaryRoutes from "./routes/cloudinaryRoutes";
 import errorConverter from "./middleware/errorConverter";
 import errorHandler from "./middleware/errorHandler";
 
@@ -56,7 +55,6 @@ app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/coupons", couponRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/ai", geminiRoutes);
-app.use("/api/cloudinary", cloudinaryRoutes);
 
 // 404 handler for non-API routes
 app.use((req: Request, res: Response) => {

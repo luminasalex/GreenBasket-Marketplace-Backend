@@ -9,6 +9,22 @@ export interface AuthRequest extends ExpressRequest {
     email: string;
     role: string;
   };
+  store?: {
+    id: string;
+    name: string;
+    description?: string;
+    category: string;
+    deliveryFee: number;
+    minimumOrder: number;
+    rating: number;
+    totalReviews: number;
+    isActive: boolean;
+    isDeliveryAvailable: boolean;
+    workingHours: string;
+    image?: string;
+    coverImage?: string;
+    location: { type: "Point"; coordinates: [number, number] };
+  };
 }
 
 /**
@@ -231,7 +247,7 @@ export const attachStoreInfo = async (
 
     if (store) {
       req.store = {
-        id: store.id,
+        id: store._id.toString(),
         name: store.name,
         description: store.description,
         category: store.category,
@@ -260,7 +276,7 @@ export const attachStoreInfo = async (
  */
 export const validateRoleAssignment = (req: AuthRequest, res: Response, next: NextFunction) => {
   // Only admins can assign roles
-  if (req.user.role !== "admin") {
+  if (!req.user || req.user.role !== "admin") {
     res.status(403).json({
       success: false,
       error: {
@@ -279,7 +295,7 @@ export const validateRoleAssignment = (req: AuthRequest, res: Response, next: Ne
 export const checkAdminAssignment = (req: AuthRequest, res: Response, next: NextFunction) => {
   const { role } = req.body;
 
-  if (role === "admin" && req.user.role !== "admin") {
+  if (role === "admin" && (!req.user || req.user.role !== "admin")) {
     res.status(403).json({
       success: false,
       error: {
