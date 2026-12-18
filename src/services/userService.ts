@@ -1,5 +1,7 @@
 import User from "../models/User";
-import { IUser, z } from "zod";
+import { comparePassword, generateAuthToken, hashPassword, IUser } from "../models/User";
+import { toObjectId, withTimestamps } from "../utils/mongo";
+import { z } from "zod";
 
 /** Validation schemas */
 const registerSchema = z.object({
@@ -35,23 +37,28 @@ class UserService {
       result.data;
 
     // Check if user already exists
-    const existingUser = await User.findByEmail(emailResult);
+    const existingUser = await User.findOne({ email: emailResult.toLowerCase() });
     if (existingUser) {
       throw new Error("An account with this email already exists");
     }
 
     // Create new user with 'customer' role by default
-    const user = new User({
+    const userDocument = withTimestamps({
       email: emailResult.toLowerCase(),
-      password,
+      password: await hashPassword(password),
       name: nameResult,
       role: "customer",
+      isEmailVerified: false,
+      isActive: true,
+      cart: [],
+      tokenVersion: 0,
     });
 
-    await user.save();
+    const { insertedId } = await User.insertOne(userDocument);
+    const user = { ...userDocument, _id: insertedId } as IUser;
 
     // Generate auth token
-    const token = user.generateAuthToken();
+    const token = generateAuthToken(user);
 
     return { user, token };
   }
@@ -59,7 +66,7 @@ class UserService {
   /** Login user */
   async login(email: string, password: string): Promise<{ user: any; token: string }> {
     // Find user by email
-    const user = await User.findByEmail(email);
+    const user = await User.findOne({ email: email.toLowerCase() });
     if (!user) {
       throw new Error("Invalid email or password");
     }
@@ -70,7 +77,7 @@ class UserService {
     }
 
     // Check if password is correct
-    const isPasswordValid = await user.comparePassword(password);
+    const isPasswordValid = await comparePassword(user, password);
     if (!isPasswordValid) {
       throw new Error("Invalid email or password");
     }
@@ -79,14 +86,14 @@ class UserService {
     const token = user.generateAuthToken();
 
     // Remove password from user object
-    const { password: _, ...userWithoutPassword } = user.toObject();
+    const { password: _, ...userWithoutPassword } = user;
 
     return { user: userWithoutPassword, token };
   }
 
   /** Get user profile */
   async getProfile(userId: string): Promise<any> {
-    const user = await User.findById(userId).select("-password");
+    const user = await User.findOne({ _id: toObjectId(userId) }, { projection: { password: 0 } });
     if (!user) {
       throw new Error("User not found");
     }
@@ -103,10 +110,11 @@ class UserService {
       throw new Error("Invalid input data");
     }
 
-    const updatedUser = await User.findByIdAndUpdate(userId, result.data, {
-      new: true,
-      runValidators: true,
-    }).select("-password");
+    const updatedUser = await User.findOneAndUpdate(
+      { _id: toObjectId(userId) },
+      { $set: { ...result.data, updatedAt: new Date() } },
+      { returnDocument: "after", projection: { password: 0 } }
+    );
 
     if (!updatedUser) {
       throw new Error("User not found");
@@ -121,20 +129,22 @@ class UserService {
     currentPassword: string,
     newPassword: string
   ): Promise<void> {
-    const user = await User.findById(userId);
+    const user = await User.findOne({ _id: toObjectId(userId) });
     if (!user) {
       throw new Error("User not found");
     }
 
     // Check current password
-    const isCurrentPasswordValid = await user.comparePassword(currentPassword);
+    const isCurrentPasswordValid = await comparePassword(user, currentPassword);
     if (!isCurrentPasswordValid) {
       throw new Error("Current password is incorrect");
     }
 
     // Update password
-    user.password = newPassword;
-    await user.save();
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { password: await hashPassword(newPassword), updatedAt: new Date() } }
+    );
   }
 
   /** Find user by email */
@@ -144,12 +154,12 @@ class UserService {
 
   /** Get all users (admin only) */
   async getAll(): Promise<any[]> {
-    return User.find({}, "-password").sort({ createdAt: -1 });
+    return User.find({}, { projection: { password: 0 } }).sort({ createdAt: -1 }).toArray();
   }
 
   /** Delete user (admin only) */
   async delete(userId: string): Promise<void> {
-    const result = await User.deleteOne({ _id: userId });
+    const result = await User.deleteOne({ _id: toObjectId(userId) });
     if (result.deletedCount === 0) {
       throw new Error("User not found");
     }

@@ -1,5 +1,7 @@
 import Store from "../models/Store";
-import { IStore, z } from "zod";
+import { z } from "zod";
+import { IStore } from "../models/Store";
+import { toObjectId, withTimestamps } from "../utils/mongo";
 
 /** Validation schemas */
 const storeSchema = z.object({
@@ -40,7 +42,7 @@ class StoreService {
     const storeData = result.data as z.infer<typeof storeSchema>;
 
     // Create store with geolocation
-    const store = new Store({
+    const storeData = withTimestamps({
       name: storeData.name,
       description: storeData.description,
       owner: ownerId,
@@ -56,8 +58,8 @@ class StoreService {
       totalReviews: 0,
     });
 
-    await store.save();
-    return store;
+    const { insertedId } = await Store.insertOne(storeData);
+    return { ...storeData, _id: insertedId } as IStore;
   }
 
   /** Get all stores with pagination and filters */
@@ -93,7 +95,8 @@ class StoreService {
     const stores = await Store.find(query)
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(limit);
+      .limit(limit)
+      .toArray();
 
     return {
       stores,
@@ -108,7 +111,7 @@ class StoreService {
 
   /** Get store by ID */
   async getById(storeId: string): Promise<IStore | null> {
-    return Store.findById(storeId);
+    return Store.findOne({ _id: toObjectId(storeId) });
   }
 
   /** Update store */
@@ -116,18 +119,22 @@ class StoreService {
     storeId: string,
     data: Partial<IStore>
   ): Promise<IStore | null> {
-    return Store.findByIdAndUpdate(storeId, data, { new: true, runValidators: true });
+    return Store.findOneAndUpdate(
+      { _id: toObjectId(storeId) },
+      { $set: { ...data, updatedAt: new Date() } },
+      { returnDocument: "after" }
+    );
   }
 
   /** Delete store (admin only) */
   async delete(storeId: string): Promise<boolean> {
-    const result = await Store.deleteOne({ _id: storeId });
+    const result = await Store.deleteOne({ _id: toObjectId(storeId) });
     return result.deletedCount > 0;
   }
 
   /** Find stores by category */
   async findByCategory(category: string): Promise<IStore[]> {
-    return Store.find({ category, isActive: true });
+    return Store.find({ category, isActive: true }).toArray();
   }
 
   /** Find nearby stores using geospatial query */
@@ -136,15 +143,25 @@ class StoreService {
     latitude: number,
     maxDistanceKm: number
   ): Promise<IStore[]> {
-    return Store.findNearby(longitude, latitude, maxDistanceKm * 1000);
+    return Store.aggregate([
+      {
+        $geoNear: {
+          near: { type: "Point", coordinates: [longitude, latitude] },
+          distanceField: "dist.calculated",
+          maxDistance: maxDistanceKm * 1000,
+          spherical: true,
+        },
+      },
+      { $match: { isActive: true } },
+    ]).toArray();
   }
 
   /** Toggle store active status */
   async toggleActive(storeId: string): Promise<IStore | null> {
-    return Store.findByIdAndUpdate(
-      storeId,
-      { isActive: { $not: "$isActive" } },
-      { new: true }
+    return Store.findOneAndUpdate(
+      { _id: toObjectId(storeId) },
+      [{ $set: { isActive: { $not: "$isActive" }, updatedAt: new Date() } }],
+      { returnDocument: "after" }
     );
   }
 }

@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
-import User from "../models/User";
+import User, { comparePassword, generateAuthToken, hashPassword, IUser } from "../models/User";
+import { toObjectId, withTimestamps } from "../utils/mongo";
 import { z } from "zod";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
@@ -53,7 +54,7 @@ router.post(
     const { email, password, name } = result.data;
 
     // Check if user already exists
-    const existingUser = await User.findByEmail(email);
+    const existingUser = await User.findOne({ email: email.toLowerCase() });
     if (existingUser) {
       res.status(400).json({
         success: false,
@@ -66,18 +67,23 @@ router.post(
     }
 
     // Create new user with 'customer' role by default
-    const user = new User({
+    const userData = withTimestamps({
       email: email.toLowerCase(),
-      password,
+      password: await hashPassword(password),
       name,
       role: "customer", // Default role for new registrations
+      isEmailVerified: false,
+      isActive: true,
+      cart: [],
+      tokenVersion: 0,
     });
 
     try {
-      await user.save();
+      const { insertedId } = await User.insertOne(userData);
+      const user = { ...userData, _id: insertedId } as IUser;
 
       // Generate auth token
-      const token = user.generateAuthToken();
+      const token = generateAuthToken(user);
 
       res.status(201).json({
         success: true,
@@ -127,7 +133,7 @@ router.post(
     const { email, password } = result.data;
 
     // Find user by email
-    const user = await User.findByEmail(email);
+    const user = await User.findOne({ email: email.toLowerCase() });
     if (!user) {
       res.status(401).json({
         success: false,
@@ -152,7 +158,7 @@ router.post(
     }
 
     // Check if password is correct
-    const isPasswordValid = await user.comparePassword(password);
+    const isPasswordValid = await comparePassword(user, password);
     if (!isPasswordValid) {
       res.status(401).json({
         success: false,
@@ -165,7 +171,7 @@ router.post(
     }
 
     // Generate auth token
-    const token = user.generateAuthToken();
+    const token = generateAuthToken(user);
 
     res.status(200).json({
       success: true,
@@ -190,7 +196,7 @@ router.post(
   authenticate,
   async (req: Request, res: Response) => {
     if (req.user) {
-      await User.findByIdAndUpdate(req.user._id, { $inc: { tokenVersion: 1 } });
+      await User.updateOne({ _id: toObjectId(req.user._id) }, { $inc: { tokenVersion: 1 } });
     }
     res.status(200).json({
       success: true,
@@ -220,7 +226,7 @@ router.post(
     const { email } = result.data;
 
     // Find user by email
-    const user = await User.findByEmail(email);
+    const user = await User.findOne({ email: email.toLowerCase() });
     if (!user) {
       // Don't reveal if email exists or not - security best practice
       res.status(200).json({
@@ -234,9 +240,12 @@ router.post(
 
     // Generate reset token
     const resetToken = crypto.randomBytes(32).toString("hex");
-    user.passwordResetToken = crypto.createHash("sha256").update(resetToken).digest("hex");
-    user.passwordResetExpires = Date.now() + 3600000; // 1 hour expiry
-    await user.save({ validateBeforeSave: false });
+    const passwordResetToken = crypto.createHash("sha256").update(resetToken).digest("hex");
+    const passwordResetExpires = Date.now() + 3600000;
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { passwordResetToken, passwordResetExpires, updatedAt: new Date() } }
+    );
 
     // Send password reset email
     try {
@@ -249,9 +258,10 @@ router.post(
       });
     } catch (error: any) {
       // Clear the token if email sending fails
-      user.passwordResetToken = undefined;
-      user.passwordResetExpires = undefined;
-      await user.save({ validateBeforeSave: false });
+      await User.updateOne(
+        { _id: user._id },
+        { $unset: { passwordResetToken: "", passwordResetExpires: "" }, $set: { updatedAt: new Date() } }
+      );
 
       res.status(500).json({
         success: false,
@@ -291,10 +301,11 @@ router.post(
     const user = await User.findOneAndUpdate(
       { passwordResetToken: tokenHash, passwordResetExpires: { $gt: Date.now() } },
       {
-        $set: { passwordResetToken: undefined, passwordResetExpires: undefined },
+        $unset: { passwordResetToken: "", passwordResetExpires: "" },
         $inc: { tokenVersion: 1 },
+        $set: { updatedAt: new Date() },
       },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!user) {
@@ -308,17 +319,18 @@ router.post(
       return;
     }
 
-    user.password = password;
-    user.passwordResetToken = undefined;
-    user.passwordResetExpires = undefined;
-    await user.save({ validateBeforeSave: false });
+    const hashedPassword = await hashPassword(password);
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { password: hashedPassword, updatedAt: new Date() } }
+    );
 
     res.status(200).json({
       success: true,
       data: {
         message: "Password has been reset successfully. You can now log in with your new password",
         // Auto-login after reset
-        token: user.generateAuthToken(),
+        token: generateAuthToken({ ...user, password: hashedPassword }),
         user: {
           id: user._id,
           email: user.email,

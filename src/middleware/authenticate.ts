@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import User from "../models/User";
+import { toObjectId } from "../utils/mongo";
 
 // Extend Request interface to include user
 declare global {
@@ -62,7 +63,10 @@ export const authenticate = async (
     ) as { _id: string; email: string; role: string };
 
     // Attach user to request
-    const user = await User.findById(decoded._id).select("email role isActive tokenVersion");
+    const user = await User.findOne(
+      { _id: toObjectId(decoded._id) },
+      { projection: { email: 1, role: 1, isActive: 1, tokenVersion: 1 } }
+    );
     if (!user || !user.isActive) {
       res.status(401).json({
         success: false,

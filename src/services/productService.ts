@@ -1,6 +1,8 @@
 import Product from "../models/Product";
 import Store from "../models/Store";
-import { IProduct, z } from "zod";
+import { z } from "zod";
+import { IProduct } from "../models/Product";
+import { toObjectId, withTimestamps } from "../utils/mongo";
 
 /** Validation schemas */
 const productSchema = z.object({
@@ -60,13 +62,13 @@ class ProductService {
     const productData = result.data;
 
     // Create product
-    const product = new Product({
+    const document = withTimestamps({
       ...productData,
       store: storeId,
     });
 
-    await product.save();
-    return product;
+    const { insertedId } = await Product.insertOne(document);
+    return { ...document, _id: insertedId } as IProduct;
   }
 
   /** Get products with pagination and filters */
@@ -123,7 +125,8 @@ class ProductService {
     const products = await Product.find(query)
       .sort(sort)
       .skip(skip)
-      .limit(limit);
+      .limit(limit)
+      .toArray();
 
     return {
       products,
@@ -138,7 +141,7 @@ class ProductService {
 
   /** Get product by ID */
   async getById(productId: string): Promise<IProduct | null> {
-    return Product.findById(productId);
+    return Product.findOne({ _id: toObjectId(productId) });
   }
 
   /** Update product */
@@ -146,30 +149,34 @@ class ProductService {
     productId: string,
     data: Partial<IProduct>
   ): Promise<IProduct | null> {
-    return Product.findByIdAndUpdate(productId, data, { new: true, runValidators: true });
+    return Product.findOneAndUpdate(
+      { _id: toObjectId(productId) },
+      { $set: { ...data, updatedAt: new Date() } },
+      { returnDocument: "after" }
+    );
   }
 
   /** Delete product (soft delete via isActive) */
   async delete(productId: string): Promise<boolean> {
     const result = await Product.updateOne(
-      { _id: productId },
-      { isActive: false }
+      { _id: toObjectId(productId) },
+      { $set: { isActive: false, updatedAt: new Date() } }
     );
     return result.modifiedCount > 0;
   }
 
   /** Toggle product active status */
   async toggleActive(productId: string): Promise<IProduct | null> {
-    return Product.findByIdAndUpdate(
-      productId,
-      { isActive: { $not: "$isActive" } },
-      { new: true }
+    return Product.findOneAndUpdate(
+      { _id: toObjectId(productId) },
+      [{ $set: { isActive: { $not: "$isActive" }, updatedAt: new Date() } }],
+      { returnDocument: "after" }
     );
   }
 
   /** Get featured products */
   async getFeatured(): Promise<IProduct[]> {
-    return Product.findFeatured();
+    return Product.find({ isFeatured: true, isActive: true }).limit(8).toArray();
   }
 
   /** Get products by store */
@@ -197,10 +204,10 @@ class ProductService {
 
   /** Increment sales count */
   async incrementSales(productId: string): Promise<IProduct | null> {
-    return Product.findByIdAndUpdate(
-      productId,
-      { $inc: { salesCount: 1 } },
-      { new: true }
+    return Product.findOneAndUpdate(
+      { _id: toObjectId(productId) },
+      { $inc: { salesCount: 1 }, $set: { updatedAt: new Date() } },
+      { returnDocument: "after" }
     );
   }
 
@@ -208,8 +215,8 @@ class ProductService {
   async getLowStock(): Promise<IProduct[]> {
     return Product.find({
       isActive: true,
-      stock: { $lte: "$lowStockThreshold" },
-    });
+      $expr: { $lte: ["$stock", "$lowStockThreshold"] },
+    }).toArray();
   }
 }
 

@@ -1,6 +1,8 @@
-import { Document, Schema, model, models } from "mongoose";
+import { Document, ObjectId } from "mongodb";
+import { getCollection } from "../database";
 
 export interface IReview extends Document {
+  _id: ObjectId;
   product: string;
   user: string;
   rating: number;
@@ -13,17 +15,5 @@ export interface IReview extends Document {
   updatedAt: Date;
 }
 
-const reviewSchema = new Schema<IReview>({
-  product: { type: String, required: true, index: true },
-  user: { type: String, required: true, index: true },
-  rating: { type: Number, required: true, min: 1, max: 5 },
-  title: { type: String, trim: true, maxlength: 100 },
-  content: { type: String, required: true, trim: true, maxlength: 1000 },
-  verifiedPurchase: { type: Boolean, default: false },
-  helpfulVotes: { type: Number, default: 0, min: 0 },
-  reported: { type: Boolean, default: false },
-}, { timestamps: true });
-
-reviewSchema.index({ product: 1, user: 1 }, { unique: true });
-
-export default models.Review || model<IReview>("Review", reviewSchema);
+const Review = getCollection<IReview>("reviews");
+export default Review;

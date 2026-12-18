@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import Store from "../models/Store";
+import { toObjectId } from "../utils/mongo";
 import { Request as ExpressRequest } from "express";
 
 export interface AuthRequest extends ExpressRequest {
@@ -45,7 +46,7 @@ export const checkStoreOwnership = async (
     }
 
     // Find the store
-    const store = await Store.findById(storeId);
+    const store = await Store.findOne({ _id: toObjectId(storeId) });
 
     if (!store) {
       res.status(404).json({
@@ -128,7 +129,7 @@ export const checkStoreAccess = async (
     }
 
     // Find the store
-    const store = await Store.findById(storeId);
+    const store = await Store.findOne({ _id: toObjectId(storeId) });
 
     if (!store) {
       res.status(404).json({
@@ -216,8 +217,16 @@ export const attachStoreInfo = async (
       return next();
     }
 
-    const store = await Store.findById(storeId).select(
-      "name description category deliveryFee minimumOwner rating isActive workingHours image coverImage location"
+    const store = await Store.findOne(
+      { _id: toObjectId(storeId) },
+      {
+        projection: {
+          name: 1, description: 1, category: 1, deliveryFee: 1,
+          minimumOrder: 1, rating: 1, isActive: 1, workingHours: 1,
+          image: 1, coverImage: 1, location: 1, totalReviews: 1,
+          isDeliveryAvailable: 1,
+        },
+      }
     );
 
     if (store) {
