@@ -2,7 +2,7 @@ import { Document, ObjectId } from "mongodb";
 import { getCollection } from "../database";
 
 export interface IReview extends Document {
-  _id: ObjectId;
+  _id?: ObjectId;
   product: string;
   user: string;
   rating: number;

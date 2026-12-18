@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken";
 import { getCollection } from "../database";
 
 export interface IUser extends Document {
-  _id: ObjectId;
+  _id?: ObjectId;
   email: string;
   password: string;
   name: string;
@@ -47,8 +47,7 @@ export const generateAuthToken = (user: IUser): string =>
       tokenVersion: user.tokenVersion || 0,
     },
     process.env.JWT_SECRET as string,
-    { expiresIn: process.env.JWT_EXPIRES_IN || "1d" }
+    { expiresIn: (process.env.JWT_EXPIRES_IN || "1d") as jwt.SignOptions["expiresIn"] }
   );
 
 export default User;
-export type { IUser };

@@ -2,7 +2,7 @@ import { Document, ObjectId } from "mongodb";
 import { getCollection } from "../database";
 
 export interface ICoupon extends Document {
-  _id: ObjectId;
+  _id?: ObjectId;
   code: string;
   description?: string;
   discountType: "percentage" | "fixed_amount";

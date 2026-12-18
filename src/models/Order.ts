@@ -2,7 +2,7 @@ import { Document, ObjectId } from "mongodb";
 import { getCollection } from "../database";
 
 export interface IOrder extends Document {
-  _id: ObjectId;
+  _id?: ObjectId;
   user: string;
   store: string;
   status: "pending" | "confirmed" | "preparing" | "out_for_delivery" | "delivered" | "cancelled";

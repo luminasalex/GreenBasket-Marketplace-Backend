@@ -2,7 +2,7 @@ import { Document, ObjectId } from "mongodb";
 import { getCollection } from "../database";
 
 export interface IProduct extends Document {
-  _id: ObjectId;
+  _id?: ObjectId;
   name: string;
   slug: string;
   store: string;

@@ -2,7 +2,7 @@ import { Document, ObjectId } from "mongodb";
 import { getCollection } from "../database";
 
 export interface IPayment extends Document {
-  _id: ObjectId;
+  _id?: ObjectId;
   order: string;
   user: string;
   store: string;

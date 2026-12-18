@@ -2,7 +2,7 @@ import { Document, ObjectId } from "mongodb";
 import { getCollection } from "../database";
 
 export interface IDeliveryPartner extends Document {
-  _id: ObjectId;
+  _id?: ObjectId;
   user: string;
   status: "available" | "busy" | "offline" | "on-trip";
   currentOrder?: string | null;
