@@ -337,7 +337,7 @@ router.post(
           name: user.name,
           role: user.role,
         },
-      });
+      },
     });
   }
 );
