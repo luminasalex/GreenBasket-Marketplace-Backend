@@ -2,7 +2,6 @@ import express, { Request, Response, NextFunction } from "express";
 import helmet from "helmet";
 import cors from "cors";
 import morgan from "morgan";
-import * as dotenv from "dotenv";
 import userRoutes from "./routes/userRoutes";
 import storeRoutes from "./routes/storeRoutes";
 import productRoutes from "./routes/productRoutes";
@@ -20,9 +19,6 @@ import geminiRoutes from "./routes/geminiRoutes";
 import cloudinaryRoutes from "./routes/cloudinaryRoutes";
 import errorConverter from "./middleware/errorConverter";
 import errorHandler from "./middleware/errorHandler";
-
-// Load environment variables
-dotenv.config();
 
 // Create Express app
 const app = express();
