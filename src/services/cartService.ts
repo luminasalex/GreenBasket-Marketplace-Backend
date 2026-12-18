@@ -1,5 +1,6 @@
 import Product from "../models/Product";
 import User from "../models/User";
+import { toObjectId } from "../utils/mongo";
 
 interface CartItem {
   productId: string;
@@ -11,7 +12,10 @@ interface CartItem {
 
 class CartService {
   private async getStoredCart(userId: string) {
-    const user = await User.findById(userId).select("name email cart");
+    const user = await User.findOne(
+      { _id: toObjectId(userId) },
+      { projection: { name: 1, email: 1, cart: 1 } }
+    );
     if (!user) throw new Error("User not found");
     return {
       user: { id: user._id.toString(), name: user.name, email: user.email },
@@ -24,7 +28,10 @@ class CartService {
     const items: CartItem[] = [];
 
     for (const raw of rawItems) {
-      const product = await Product.findById(raw.productId).select("name price images");
+      const product = await Product.findOne(
+        { _id: toObjectId(raw.productId) },
+        { projection: { name: 1, price: 1, images: 1 } }
+      );
       if (!product) continue;
       items.push({
         productId: raw.productId,
@@ -45,7 +52,7 @@ class CartService {
 
   async addItem(userId: string, productId: string, quantity: number) {
     if (!Number.isInteger(quantity) || quantity < 1) throw new Error("Quantity must be at least 1");
-    const product = await Product.findById(productId);
+    const product = await Product.findOne({ _id: toObjectId(productId) });
     if (!product || !product.isActive) throw new Error("Product not found");
 
     const { rawItems } = await this.getStoredCart(userId);
@@ -57,33 +64,37 @@ class CartService {
       ? rawItems.map((item) => item.productId === productId ? { ...item, quantity: nextQuantity } : item)
       : [...rawItems, { productId, quantity, priceAtAddition: product.price }];
 
-    await User.findByIdAndUpdate(userId, { $set: { cart: nextItems } });
+    await User.updateOne({ _id: toObjectId(userId) }, { $set: { cart: nextItems, updatedAt: new Date() } });
     return this.getCart(userId);
   }
 
   async updateItem(userId: string, productId: string, quantity: number) {
     if (!Number.isInteger(quantity) || quantity < 1) throw new Error("Quantity must be at least 1");
-    const product = await Product.findById(productId);
+    const product = await Product.findOne({ _id: toObjectId(productId) });
     if (!product) throw new Error("Product not found");
     if (product.stock < quantity) throw new Error("Insufficient stock");
 
     const { rawItems } = await this.getStoredCart(userId);
     if (!rawItems.some((item) => item.productId === productId)) throw new Error("Item not found in cart");
-    await User.findByIdAndUpdate(userId, {
-      $set: { cart: rawItems.map((item) => item.productId === productId ? { ...item, quantity } : item) },
-    });
+    await User.updateOne(
+      { _id: toObjectId(userId) },
+      { $set: { cart: rawItems.map((item) => item.productId === productId ? { ...item, quantity } : item), updatedAt: new Date() } }
+    );
     return this.getCart(userId);
   }
 
   async removeItem(userId: string, productId: string) {
     const { rawItems } = await this.getStoredCart(userId);
     if (!rawItems.some((item) => item.productId === productId)) throw new Error("Item not found in cart");
-    await User.findByIdAndUpdate(userId, { $set: { cart: rawItems.filter((item) => item.productId !== productId) } });
+    await User.updateOne(
+      { _id: toObjectId(userId) },
+      { $set: { cart: rawItems.filter((item) => item.productId !== productId), updatedAt: new Date() } }
+    );
     return this.getCart(userId);
   }
 
   async clearCart(userId: string) {
-    await User.findByIdAndUpdate(userId, { $set: { cart: [] } });
+    await User.updateOne({ _id: toObjectId(userId) }, { $set: { cart: [], updatedAt: new Date() } });
     return this.getCart(userId);
   }
 }

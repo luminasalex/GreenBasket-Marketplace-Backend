@@ -1,6 +1,7 @@
 import DeliveryPartner from "../models/DeliveryPartner";
 import User from "../models/User";
 import { z } from "zod";
+import { toObjectId, withTimestamps } from "../utils/mongo";
 
 /** Delivery partner service class */
 class DeliveryPartnerService {
@@ -15,7 +16,7 @@ class DeliveryPartnerService {
     wasCreated: boolean;
   }> {
     // Check if partner profile exists
-    let partner = await DeliveryPartner.findByUser(userId);
+    let partner = await DeliveryPartner.findOne({ user: userId });
 
     if (partner) {
       // Update existing
@@ -26,11 +27,15 @@ class DeliveryPartnerService {
           coordinates: [longitude, latitude],
         };
       }
-      await partner.save();
-      return { deliveryPartner: partner, wasCreated: false };
+      const result = await DeliveryPartner.findOneAndUpdate(
+        { _id: partner._id },
+        { $set: { status, ...(longitude !== undefined && latitude !== undefined ? { location: { type: "Point", coordinates: [longitude, latitude] } } : {}), updatedAt: new Date() } },
+        { returnDocument: "after" }
+      );
+      return { deliveryPartner: result, wasCreated: false };
     } else {
       // Create new
-      partner = new DeliveryPartner({
+      const partnerData = withTimestamps({
         user: userId,
         status,
         ...(longitude && latitude && {
@@ -39,15 +44,21 @@ class DeliveryPartnerService {
             coordinates: [longitude, latitude],
           },
         }),
+        isActive: true,
+        maxDeliveryDistance: 5,
+        averageRating: 0,
+        totalDeliveries: 0,
+        earnings: 0,
       });
-      await partner.save();
+      const { insertedId } = await DeliveryPartner.insertOne(partnerData);
+      partner = { ...partnerData, _id: insertedId };
       return { deliveryPartner: partner, wasCreated: true };
     }
   }
 
   /** Get partner by user ID */
   async getByUser(userId: string) {
-    return DeliveryPartner.findByUser(userId);
+    return DeliveryPartner.findOne({ user: userId });
   }
 
   /** Find available partners nearby */
@@ -56,47 +67,61 @@ class DeliveryPartnerService {
     latitude: number,
     maxDistance: number
   ) {
-    return DeliveryPartner.findAvailableNearby(longitude, latitude, maxDistance);
+    return DeliveryPartner.aggregate([
+      {
+        $geoNear: {
+          near: { type: "Point", coordinates: [longitude, latitude] },
+          distanceField: "dist.calculated",
+          maxDistance: maxDistance * 1000,
+          spherical: true,
+        },
+      },
+      { $match: { status: "available", isActive: true } },
+    ]).toArray();
   }
 
   /** Update partner status */
   async updateStatus(userId: string, status: "available" | "busy" | "offline" | "on-trip") {
-    const partner = await DeliveryPartner.findByUser(userId);
+    const partner = await DeliveryPartner.findOne({ user: userId });
     if (partner) {
-      partner.status = status;
-      await partner.save();
-      return partner;
+      return DeliveryPartner.findOneAndUpdate(
+        { _id: partner._id },
+        { $set: { status, updatedAt: new Date() } },
+        { returnDocument: "after" }
+      );
     }
     return null;
   }
 
   /** Assign order to partner */
   async assignOrder(partnerId: string, orderId: string) {
-    const partner = await DeliveryPartner.findById(partnerId);
+    const partner = await DeliveryPartner.findOne({ _id: toObjectId(partnerId) });
     if (partner) {
-      partner.currentOrder = orderId;
-      partner.status = "on-trip";
-      await partner.save();
-      return partner;
+      return DeliveryPartner.findOneAndUpdate(
+        { _id: partner._id },
+        { $set: { currentOrder: orderId, status: "on-trip", updatedAt: new Date() } },
+        { returnDocument: "after" }
+      );
     }
     return null;
   }
 
   /** Release order assignment */
   async releaseOrder(partnerId: string) {
-    const partner = await DeliveryPartner.findById(partnerId);
+    const partner = await DeliveryPartner.findOne({ _id: toObjectId(partnerId) });
     if (partner) {
-      partner.currentOrder = null;
-      partner.status = "available";
-      await partner.save();
-      return partner;
+      return DeliveryPartner.findOneAndUpdate(
+        { _id: partner._id },
+        { $set: { currentOrder: null, status: "available", updatedAt: new Date() } },
+        { returnDocument: "after" }
+      );
     }
     return null;
   }
 
   /** Get partner earnings summary */
   async getEarningsSummary(userId: string) {
-    const partner = await DeliveryPartner.findByUser(userId);
+    const partner = await DeliveryPartner.findOne({ user: userId });
     if (!partner) return { totalDeliveries: 0, totalEarnings: 0 };
 
     return {

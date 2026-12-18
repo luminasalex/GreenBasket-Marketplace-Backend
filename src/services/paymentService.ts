@@ -1,6 +1,7 @@
 import Payment from "../models/Payment";
 import Order from "../models/Order";
 import { z } from "zod";
+import { toObjectId, withTimestamps } from "../utils/mongo";
 
 /** Payment schema - SSLCommerz initialization */
 const paymentInitSchema = z.object({
@@ -40,7 +41,7 @@ class PaymentService {
     paymentMethod: string
   ) {
     // Find order
-    const order = await Order.findById(orderId);
+    const order = await Order.findOne({ _id: toObjectId(orderId) });
     if (!order) {
       throw new Error("Order not found");
     }
@@ -51,10 +52,10 @@ class PaymentService {
     }
 
     // Update order payment info
-    order.paymentMethod = paymentMethod;
-    order.paymentStatus = "pending";
-    order.transactionId = "";
-    await order.save();
+    await Order.updateOne(
+      { _id: order._id },
+      { $set: { paymentMethod, paymentStatus: "pending", transactionId: "", updatedAt: new Date() } }
+    );
 
     // SSLCommerz production/ sandbox URLs
     const isSandbox = process.env.NODE_ENV !== "production";
@@ -118,7 +119,7 @@ class PaymentService {
       return {
         success: order.paymentStatus === "completed",
         order,
-        payment: await Payment.findOne({ order: order._id }),
+        payment: await Payment.findOne({ order: order._id.toString() }),
         message: "Payment already processed",
       };
     }
@@ -128,11 +129,11 @@ class PaymentService {
     order.transactionId = tran_id;
 
     // Update or create payment record
-    let payment = await Payment.findOne({ order: order._id });
+    let payment = await Payment.findOne({ order: order._id.toString() });
 
     if (!payment) {
-      payment = new Payment({
-        order: order._id,
+      const paymentData = withTimestamps({
+        order: order._id.toString(),
         user: order.user,
         store: order.store,
         amount,
@@ -142,29 +143,41 @@ class PaymentService {
         transactionId: tran_id,
         gatewayResponse: result.data,
       });
+      const { insertedId } = await Payment.insertOne(paymentData);
+      payment = { ...paymentData, _id: insertedId };
     } else {
-      payment.status = value === "Successful" ? "completed" : value;
-      payment.transactionId = tran_id;
-      payment.gatewayResponse = result.data;
-      if (failure_message) {
-        payment.failureReason = failure_message;
+      const status = value === "Successful" ? "completed" : value === "Failed" ? "failed" : "cancelled";
+      await Payment.updateOne(
+        { _id: payment._id },
+        {
+          $set: {
+            status,
+            transactionId: tran_id,
+            gatewayResponse: result.data,
+            ...(failure_message ? { failureReason: failure_message } : {}),
+            updatedAt: new Date(),
+          },
+        }
+      );
+      payment = await Payment.findOne({ _id: payment._id });
+    }
+
+    await Order.updateOne(
+      { _id: order._id },
+      {
+        $set: {
+          ...(value === "Successful" ? { status: "confirmed" } : {}),
+          paymentStatus: value === "Successful" ? "paid" : value === "Failed" ? "failed" : "cancelled",
+          transactionId: tran_id,
+          updatedAt: new Date(),
+        },
       }
-    }
-
-    await payment.save();
-
-    // If payment successful, update order status
-    if (value === "Successful") {
-      order.status = "confirmed";
-      await order.save();
-    }
-
-    // Find the user to send notification
-    const user = await order.user ? await Order.findById(order._id).populate("user", "name email") : null;
+    );
+    const updatedOrder = await Order.findOne({ _id: order._id });
 
     return {
       success: value === "Successful",
-      order,
+      order: updatedOrder,
       payment,
       message: value === "Successful"
         ? "Payment verified successfully"
@@ -200,7 +213,8 @@ class PaymentService {
 
     const payments = await Payment.find(query)
       .sort({ createdAt: -1 })
-      .limit(100);
+      .limit(100)
+      .toArray();
 
     const summary = {
       totalRevenue: payments.reduce(

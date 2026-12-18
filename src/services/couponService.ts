@@ -2,6 +2,7 @@ import Coupon from "../models/Coupon";
 import Order from "../models/Order";
 import Product from "../models/Product";
 import { z } from "zod";
+import { toObjectId } from "../utils/mongo";
 
 /** Coupon service class */
 class CouponService {
@@ -11,13 +12,14 @@ class CouponService {
     orderValue: number,
     userId: string
   ) {
-    const coupon = await Coupon.findActiveByCode(code);
+    const coupon = await Coupon.findOne({ code: code.toUpperCase(), isActive: true, expiryDate: { $gt: new Date() } });
     if (!coupon) {
       return { valid: false, discount: 0, message: "Coupon not found or expired" };
     }
 
     // Check if coupon can be used
-    const canUse = await Coupon.canUse(code, orderValue);
+    const canUse = orderValue >= coupon.minOrderValue &&
+      (coupon.usageLimit === 0 || coupon.usageCount < coupon.usageLimit);
     if (!canUse) {
       return { valid: false, discount: 0, message: "Coupon cannot be used" };
     }
@@ -51,7 +53,7 @@ class CouponService {
   /** Apply coupon to order */
   async applyCoupon(orderId: string, couponCode: string) {
     // Validate coupon
-    const order = await Order.findById(orderId);
+    const order = await Order.findOne({ _id: toObjectId(orderId) });
     if (!order) {
       throw new Error("Order not found");
     }
@@ -67,14 +69,15 @@ class CouponService {
     }
 
     // Update order with coupon
-    order.couponCode = couponCode;
-    order.discountAmount = validation.discount;
-    await order.save();
+    await Order.updateOne(
+      { _id: order._id },
+      { $set: { couponCode, discountAmount: validation.discount, updatedAt: new Date() } }
+    );
 
     // Increment coupon usage count
-    await Coupon.findOneAndUpdate(
-      { code: couponCode },
-      { $inc: { usageCount: 1 } }
+    await Coupon.updateOne(
+      { code: couponCode.toUpperCase() },
+      { $inc: { usageCount: 1 }, $set: { updatedAt: new Date() } }
     );
 
     return {
@@ -86,7 +89,7 @@ class CouponService {
 
   /** Get coupon details */
   async getCouponDetails(code: string) {
-    const coupon = await Coupon.findActiveByCode(code);
+    const coupon = await Coupon.findOne({ code: code.toUpperCase(), isActive: true, expiryDate: { $gt: new Date() } });
     if (!coupon) {
       return { valid: false, discount: 0, message: "Coupon not found or expired" };
     }

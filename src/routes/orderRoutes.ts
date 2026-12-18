@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import Order from "../models/Order";
 import { authenticate, authorize } from "../middleware/authenticate";
+import { toObjectId } from "../utils/mongo";
 
 const router = Router();
 router.use(authenticate);
@@ -43,7 +44,7 @@ router.get(
     const filter: Record<string, unknown> = req.user?.role === "admin" ? {} : { user: req.user?._id };
     if (req.query.status) filter.status = req.query.status;
     const [orders, totalItems] = await Promise.all([
-      Order.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
+      Order.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).toArray(),
       Order.countDocuments(filter),
     ]);
     res.status(200).json({
@@ -65,7 +66,7 @@ router.get(
 // @desc    Get single order details
 // @access  Private
 router.get("/:orderId", async (req: Request, res: Response) => {
-  const order = await Order.findById(req.params.orderId);
+  const order = await Order.findOne({ _id: toObjectId(req.params.orderId) });
   if (!order) return res.status(404).json({ success: false, error: { code: "ERR_NOT_FOUND", message: "Order not found" } });
   if (req.user?.role !== "admin" && order.user !== req.user?._id) {
     return res.status(403).json({ success: false, error: { code: "ERR_PERMISSION_DENIED", message: "Forbidden" } });
@@ -82,7 +83,7 @@ router.get("/:orderId", async (req: Request, res: Response) => {
 router.put(
   "/:orderId/cancel",
   async (req: Request, res: Response) => {
-    const order = await Order.findById(req.params.orderId);
+    const order = await Order.findOne({ _id: toObjectId(req.params.orderId) });
     if (!order) return res.status(404).json({ success: false, error: { code: "ERR_NOT_FOUND", message: "Order not found" } });
     if (req.user?.role !== "admin" && order.user !== req.user?._id) {
       return res.status(403).json({ success: false, error: { code: "ERR_PERMISSION_DENIED", message: "Forbidden" } });
@@ -90,9 +91,11 @@ router.put(
     if (!["pending", "confirmed"].includes(order.status)) {
       return res.status(409).json({ success: false, error: { code: "ERR_ORDER_NOT_CANCELLABLE", message: "Order cannot be cancelled" } });
     }
-    order.status = "cancelled";
-    if (order.paymentStatus === "paid") order.paymentStatus = "refunded";
-    await order.save();
+    const paymentStatus = order.paymentStatus === "paid" ? "refunded" : order.paymentStatus;
+    await Order.updateOne(
+      { _id: order._id },
+      { $set: { status: "cancelled", paymentStatus, updatedAt: new Date() } }
+    );
     res.status(200).json({
       success: true,
       data: {

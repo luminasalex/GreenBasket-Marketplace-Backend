@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from "express";
 import productService from "../services/productService";
 import { z } from "zod";
+import Store from "../models/Store";
+import { toObjectId } from "../utils/mongo";
 
 /** Validation schemas for controller middleware */
 const getProductsSchema = z.object({
@@ -131,7 +133,7 @@ export class ProductController {
   create = async (req: Request, res: Response, next: NextFunction) => {
     try {
       // Verify store exists
-      const store = await Store.findById(req.params.storeId);
+      const store = await Store.findOne({ _id: toObjectId(req.params.storeId) });
       if (!store) {
         return res.status(404).json({
           success: false,

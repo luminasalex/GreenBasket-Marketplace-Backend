@@ -48,7 +48,7 @@ class ProductService {
     data: z.infer<typeof productSchema>
   ): Promise<IProduct> {
     // Validate that store exists
-    const store = await Store.findById(storeId);
+    const store = await Store.findOne({ _id: toObjectId(storeId) });
     if (!store) {
       throw new Error("Store not found");
     }

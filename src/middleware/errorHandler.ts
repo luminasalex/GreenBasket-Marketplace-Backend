@@ -22,7 +22,7 @@ const errorHandler: ErrorRequestHandler = (err, req, res: Response, next) => {
     });
   }
 
-  // Mongoose validation error details
+  // Surface structured validation details from request validation.
   if (err.details && Array.isArray(err.details)) {
     message = (err as any).details
       .map((detail: { message: string }) => detail.message)

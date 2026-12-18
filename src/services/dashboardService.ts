@@ -4,6 +4,7 @@ import User from "../models/User";
 import Payment from "../models/Payment";
 import Store from "../models/Store";
 import { z } from "zod";
+import { toObjectId } from "../utils/mongo";
 
 /** Dashboard service class */
 class DashboardService {
@@ -89,7 +90,7 @@ class DashboardService {
     dateTo = now;
 
     // Get store info
-    const store = await Store.findById(storeId);
+    const store = await Store.findOne({ _id: toObjectId(storeId) });
     if (!store) {
       throw new Error("Store not found");
     }
@@ -101,7 +102,7 @@ class DashboardService {
     };
 
     // Get orders for the period
-    const orders = await Order.find(dateQuery);
+    const orders = await Order.find(dateQuery).toArray();
 
     // Calculate metrics
     const totalRevenue = orders.reduce(
@@ -151,7 +152,7 @@ class DashboardService {
           },
         },
       },
-    ]);
+    ]).toArray();
 
     // Revenue by day
     const revenueByDay = orders
@@ -250,11 +251,11 @@ class DashboardService {
           },
         },
       },
-    ]);
+    ]).toArray();
 
     return {
       store: {
-        id: store._id,
+        id: store._id.toString(),
         name: store.name,
       },
       metrics: {
@@ -309,7 +310,7 @@ class DashboardService {
     // Get user orders
     const orders = await Order.find({ user: userId }).sort({
       createdAt: -1,
-    });
+    }).toArray();
 
     // Calculate metrics
     const totalOrders = orders.length;
@@ -328,7 +329,7 @@ class DashboardService {
       (a, b) => (a[1] > b[1] ? a : b)
     );
     const favoriteStore = favoriteStoreId
-      ? await Store.findById(favoriteStoreId[0])
+      ? await Store.findOne({ _id: toObjectId(favoriteStoreId[0]) })
       : null;
 
     // Most purchased categories
@@ -368,7 +369,7 @@ class DashboardService {
         averageOrderValue,
         favoriteStore: favoriteStore
           ? {
-              id: favoriteStore._id,
+              id: favoriteStore._id.toString(),
               name: favoriteStore.name,
             }
           : null,
@@ -440,9 +441,7 @@ class DashboardService {
     // Get all orders for the period
     const orders = await Order.find({
       createdAt: { $gte: dateFrom, $lte: dateTo },
-    })
-      .populate("user", "name email")
-      .populate("store", "name category");
+    }).toArray();
 
     // Calculate total revenue
     const totalRevenue = orders.reduce(
@@ -454,7 +453,7 @@ class DashboardService {
     const totalOrders = orders.length;
 
     // Active users (unique users who placed orders)
-    const activeUsers = new Set(orders.map((order) => order.user._id.toString()))
+    const activeUsers = new Set(orders.map((order) => order.user.toString()))
       .size;
 
     // New users this period (simplified - would compare with previous period)
@@ -492,7 +491,7 @@ class DashboardService {
           },
         },
       },
-    ]);
+    ]).toArray();
 
     // Revenue by day
     const revenueByDay = orders
@@ -585,7 +584,7 @@ class DashboardService {
           revenue: 1,
         },
       },
-    ]);
+    ]).toArray();
 
     return {
       totalRevenue,

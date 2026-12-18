@@ -4,6 +4,7 @@ import CartService from "./cartService";
 import userService from "./userService";
 import inventoryService from "./inventoryService";
 import { z } from "zod";
+import { toObjectId, withTimestamps } from "../utils/mongo";
 
 /** Checkout schema */
 const checkoutSchema = z.object({
@@ -50,7 +51,7 @@ class CheckoutService {
     }
 
     // Get store from first item
-    const firstProduct = await Product.findById(cart.items[0]?.productId);
+    const firstProduct = await Product.findOne({ _id: toObjectId(cart.items[0]?.productId) });
     if (!firstProduct) {
       throw new Error("Product not found");
     }
@@ -87,7 +88,7 @@ class CheckoutService {
     const total = subtotal + deliveryFee - discountAmount;
 
     // Create order
-    const order = new Order({
+    const orderData = withTimestamps({
       user: userId,
       store: data.storeId,
       status: "pending",
@@ -110,7 +111,8 @@ class CheckoutService {
       paymentMethod: data.paymentMethod,
     });
 
-    await order.save();
+    const { insertedId } = await Order.insertOne(orderData);
+    const order = { ...orderData, _id: insertedId };
 
     // Decrement stock for all items
     for (const item of cart.items) {
@@ -140,7 +142,7 @@ class CheckoutService {
     message: string;
     order: any;
   }> {
-    const order = await Order.findById(orderId).populate("items.product");
+    const order = await Order.findOne({ _id: toObjectId(orderId) });
 
     if (!order) {
       return { valid: false, message: "Order not found", order: null };
@@ -157,8 +159,8 @@ class CheckoutService {
 
     // Check if items still have sufficient stock (in case of race condition)
     for (const item of order.items) {
-      const product = await Product.findById(item.product);
-      if (!product || !product.hasSufficientStock(item.quantity)) {
+      const product = await Product.findOne({ _id: toObjectId(item.product) });
+      if (!product || product.stock < item.quantity) {
         return {
           valid: false,
           message: `Product ${item.product} stock insufficient`,
